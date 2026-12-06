@@ -1,0 +1,3 @@
+# Example only: replace YOUR_EXT4_UUID with the verified filesystem UUID.
+# Never format the disk or overwrite the existing /etc/fstab file.
+UUID=YOUR_EXT4_UUID /media/zeus ext4 defaults,nofail 0 2

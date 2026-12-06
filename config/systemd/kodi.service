@@ -1,0 +1,22 @@
+[Unit]
+Description=Kodi Media Center
+After=systemd-user-sessions.service sound.target
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+PAMName=login
+Environment=HOME=/home/pi
+WorkingDirectory=/home/pi
+TTYPath=/dev/tty1
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/bin/kodi-standalone --windowing=gbm --audio-backend=alsa
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

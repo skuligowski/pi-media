@@ -1,0 +1,21 @@
+[Unit]
+Description=Spotify Soloist Connect
+Wants=pipewire.service wireplumber.service
+After=pipewire.service wireplumber.service
+
+[Service]
+Type=simple
+# Replace the audio node with the one confirmed on your system.
+ExecStart=/usr/local/bin/soloist \
+    --device-name "New PI" \
+    --audio-device alsa_output.platform-soc_sound.stereo-fallback \
+    --data-dir %h/.local/share/soloist \
+    --cache-dir %h/.cache/soloist \
+    --initial-volume 20 \
+    --cache-size 512
+Restart=on-failure
+RestartSec=10
+UMask=0077
+
+[Install]
+WantedBy=default.target

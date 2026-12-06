@@ -1,0 +1,10 @@
+# Merge manually into /boot/firmware/config.txt; do not replace the file.
+# Replace the existing dtparam=audio=on setting in its original section.
+dtparam=audio=off
+
+# Add this overlay under the existing [all] section for IQaudIO DAC Plus.
+dtoverlay=iqaudio-dacplus,unmute_amp
+
+# Optional legacy CEC setting from the original OSMC installation.
+# Effect on current KMS setup not yet verified; uncomment only for testing.
+# hdmi_ignore_cec_init=1
