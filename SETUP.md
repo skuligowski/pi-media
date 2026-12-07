@@ -21,9 +21,12 @@ Recorded 6 December 2026. Package versions and Soloist download contents can cha
 
 ### Verification status
 
-- **Confirmed:** native ARM64 OS, ext4 disk mounted and readable, native Kodi video and HDMI sound before the reboot regression, DAC detected, PipeWire/WirePlumber active, HDMI excluded from PipeWire, audible DAC playback, native Soloist authentication and music playback from the account that failed with Raspotify.
-- **Proposed/awaiting final confirmation:** Kodi's explicit ALSA backend fix after reboot, CEC silent startup/shutdown, Soloist and Kodi automatic startup after reboot, persistent user journal fix. Corresponding configuration files record the proposed final configuration rather than claiming an end-to-end fresh-install test.
-- **Pending:** low Spotify output volume at 100% on iPhone, lossless/sample-rate optimization, automatic Soloist binary updates, automatic hardware selection and a clean SD-card installation test.
+- **Confirmed:** native ARM64 OS, ext4 disk mounted and readable, native Kodi video and HDMI sound, Kodi's explicit ALSA backend fix (owner confirmation, 7 December 2026), DAC detected, PipeWire/WirePlumber active, HDMI excluded from PipeWire, audible DAC playback, native Soloist authentication and music playback from the account that failed with Raspotify.
+- **CEC boot-wake fix confirmed (7 December 2026):** the TV woke on Pi reboot even with Kodi disabled and saved `wake_devices=231` (None). The owner confirmed that adding `hdmi_ignore_cec_init=1` fixed the unwanted wake on the reference Pi 4 with full KMS. CEC/remote control and the final boot test with Kodi enabled subsequently passed.
+- **Final boot and playback confirmed (7 December 2026):** Kodi starts automatically, Soloist appears and plays without an SSH login, ZEUS mounts automatically, and the TV stays in standby during boot. The owner also confirmed independent simultaneous HDMI/DAC playback and subtitles.
+- **Shutdown confirmed (7 December 2026):** the owner ran `sudo poweroff` and the TV stayed on, as intended.
+- **Remaining checks:** retaining another TV input during reboot and booting with the TV disconnected. An end-to-end fresh-install test also remains pending.
+- **Pending:** lossless/sample-rate optimization, automatic Soloist binary updates, automatic hardware selection and a clean SD-card installation test. The earlier low-volume report has no recorded diagnosis; current music playback is reported to work as expected.
 
 ## 1. Prepare Raspberry Pi OS
 
@@ -96,7 +99,7 @@ ls -l /dev/dri /dev/cec*
 aplay -l
 ```
 
-Install the [Kodi system service](config/systemd/kodi.service). The first manual test used `--windowing=gbm` alone and succeeded. After PipeWire was added and the Pi rebooted, Kodi exposed only PipeWire and HDMI sound stopped. The recorded service adds `--audio-backend=alsa` as the proposed correction; check the installed Kodi help and validate HDMI playback before treating it as confirmed.
+Install the [Kodi system service](config/systemd/kodi.service). The first manual test used `--windowing=gbm` alone and succeeded. After PipeWire was added and the Pi rebooted, Kodi exposed only PipeWire and HDMI sound stopped. The recorded service adds `--audio-backend=alsa` to restore direct ALSA access to HDMI. The owner confirmed this fix, automatic startup after reboot, and simultaneous Kodi/Soloist playback on 7 December 2026.
 
 ```bash
 sudo install -D -m 0644 config/systemd/kodi.service \
@@ -114,7 +117,7 @@ In **Videos → Files → Add videos**, add the available media directories (no 
 - `/media/zeus/series`
 - `/media/zeus/cartoons`
 
-Play a video and confirm audio through the television, subtitles and TV remote control. The original video and HDMI sound test succeeded; subtitle and remote-control tests were not explicitly recorded.
+Play a video and confirm audio through the television, subtitles and TV remote control. The owner confirmed all of these work on the reference setup on 7 December 2026.
 
 ## 4. Configure the IQaudIO DAC Plus
 
@@ -290,7 +293,7 @@ soloist \
   --verbose
 ```
 
-On a phone, open Spotify and select **New PI** from Spotify Connect. Play several tracks, switch tracks and adjust volume. The reference user's previously failing account played successfully. The user reported low volume even at 100% on the iPhone; this remains unresolved. The earlier PipeWire test set the sink to 25%, which is a possible contributor, not a confirmed diagnosis.
+On a phone, open Spotify and select **New PI** from Spotify Connect. Play several tracks, switch tracks and adjust volume. The reference user's previously failing account played successfully. The user initially reported low volume even at 100% on the iPhone. The earlier PipeWire test set the sink to 25%, which is a possible contributor, not a confirmed diagnosis. On 7 December 2026, the owner subsequently confirmed music works as expected; no specific volume adjustment or diagnosis was recorded.
 
 Optional in another SSH session:
 
@@ -313,43 +316,19 @@ systemctl --user enable --now soloist.service
 systemctl --user status soloist.service --no-pager
 ```
 
-The service starts without an SSH login because lingering was enabled. `After=` orders service startup but does not guarantee that an audio sink is already available; this remains a cold-boot validation item. The final automated service playback after reboot was not explicitly confirmed.
+The owner confirmed Soloist appears and plays after boot without an SSH login on 7 December 2026. Lingering is enabled. `After=` orders service startup but does not guarantee that an audio sink is already available; validate cold-boot playback on other hardware too.
 
-## 8. Configure persistent logging
-
-During manual setup, `journalctl --user -u soloist -f` returned `No journal files were found`. The proposed solution is to enable persistent per-user journals with bounded disk usage. The fix has not been explicitly confirmed.
-
-Install the [journald configuration](config/journald/10-persistent.conf):
+The project uses the existing system journal policy and does not configure persistent logging. For troubleshooting Soloist during the current boot, run as the target user:
 
 ```bash
-sudo install -D -m 0644 config/journald/10-persistent.conf \
-  /etc/systemd/journald.conf.d/10-persistent.conf
-sudo systemctl restart systemd-journald
-sudo journalctl --flush
-systemctl --user restart soloist.service
-journalctl --user -u soloist -n 50 --no-pager
-sudo journalctl --disk-usage
+sudo journalctl -b _SYSTEMD_USER_UNIT=soloist.service _UID="$(id -u)" -n 50 --no-pager
 ```
 
-For live logs:
-
-```bash
-journalctl --user -u soloist -f
-```
-
-If user logs are not accessible, inspect with elevated privileges:
-
-```bash
-sudo journalctl _SYSTEMD_USER_UNIT=soloist.service _UID="$(id -u)" -n 50 --no-pager
-```
-
-The configured journal limit is 100 MB, with 1 GB kept free and retention of 14 days. Actual usage is managed by journald and may temporarily differ.
-
-## 9. Configure HDMI-CEC for silent startup
+## 8. Configure HDMI-CEC for silent startup
 
 The reference Pi rebooted and caused the TV to switch to its HDMI input. The desired behaviour is that a reboot does not wake the TV, switch its input or turn it off, while the TV remote still controls Kodi when its input is manually selected.
 
-In Kodi, open **Settings → System → Input → Peripherals → CEC Adapter**. Use Advanced/Expert settings if needed. Set:
+In Kodi, open **Settings → System → Input → Peripherals → CEC Adapter**. Set:
 
 | Setting | Desired value |
 | --- | --- |
@@ -359,11 +338,25 @@ In Kodi, open **Settings → System → Input → Peripherals → CEC Adapter**.
 | Devices to power off during shutdown | None |
 | Send inactive source command on shutdown | Off |
 
-Exact UI labels may vary by Kodi/libCEC version. Do not disable CEC entirely. Kodi's local CEC XML was not captured; no unverified XML template is included.
+On 7 December 2026, the owner initially reported expected CEC operation but could not find “Devices to power on during startup”. Inspection confirmed Kodi 21.3 (`3:21.3+dfsg-1+rpt3`) includes that setting and its English label. In `~/.kodi/userdata/peripheral_data/cec_CEC_Adapter.xml`, `activate_source=0` and an empty `wake_devices_advanced` were observed; `wake_devices` was initially `36037` (TV), then confirmed changed to `231` (None).
 
-The original OSMC installation also had `hdmi_ignore_cec_init=1`. This is a legacy firmware option, and its effectiveness under current KMS is unverified. If necessary, test it separately under the existing `[all]` section in `/boot/firmware/config.txt`, and retain it only if useful. Test Kodi's CEC settings first to distinguish firmware behaviour from application behaviour.
+**Boot-wake fix confirmed:** setting Kodi's wake devices to None did not prevent the TV waking on Pi reboot. The TV also woke with `kodi.service` disabled, ruling out Kodi startup as a necessary trigger. The owner then added `hdmi_ignore_cec_init=1` and confirmed it worked on 7 December 2026.
 
-## 10. Final reboot and acceptance tests
+Exact UI labels may vary by Kodi/libCEC version. Preserve CEC remote control in the final configuration. Only selected local CEC XML entries were captured; inspect the full existing configuration before automating edits.
+
+Back up `/boot/firmware/config.txt`, then add the following under the existing `[all]` section, preserving the DAC overlay and other settings:
+
+```ini
+hdmi_ignore_cec_init=1
+```
+
+This setting is now active in the repository's boot fragment. The observed working configuration uses `dtoverlay=vc4-kms-v3d` and `disable_fw_kms_setup=1`, with firmware `a86983925695a7e63166327d7c002d64040ed31d` dated 14 September 2026. Raspberry Pi lists the option among [legacy options unsupported on Bookworm and later](https://www.raspberrypi.com/documentation/computers/legacy_config_txt.html#hdmi_ignore_cec_init), but the owner's test confirms effectiveness on this reference system. Do not generalize that result to other boards or firmware versions without testing.
+
+The owner also confirmed on 7 December 2026 that `sudo poweroff` leaves the TV powered on, as intended. This confirms the shutdown power-state check; it does not establish whether the TV input remains unchanged.
+
+Restore normal Kodi startup after isolation testing with `sudo systemctl enable --now kodi.service`. The owner subsequently confirmed CEC/remote control and the final TV-standby boot test with Kodi enabled work as expected. Retaining another TV input during reboot remains a separate check.
+
+## 9. Final reboot and acceptance tests
 
 ```bash
 sudo reboot
@@ -397,18 +390,20 @@ The intended Kodi command is `/usr/bin/kodi-standalone --windowing=gbm --audio-b
 
 Acceptance checklist (complete on real hardware):
 
-- [ ] ZEUS mounts automatically, if configured, and existing files remain intact.
-- [ ] Kodi starts automatically and plays local video, HDMI audio and subtitles.
-- [ ] TV remote controls Kodi via CEC.
-- [ ] Reboot does not change TV input or power state.
+- [x] ZEUS mounts automatically (final boot test confirmed by owner, 7 December 2026).
+- [x] Kodi starts automatically and plays local video, HDMI audio and subtitles.
+- [x] TV remote controls Kodi via CEC (owner confirmation, 7 December 2026).
+- [x] TV remains in standby during reboot with Kodi enabled.
+- [ ] Reboot preserves another selected TV input.
+- [x] Pi shutdown (`sudo poweroff`) leaves the TV powered on (owner confirmation, 7 December 2026).
 - [ ] PipeWire excludes HDMI and exposes the selected DAC.
-- [ ] Soloist appears in Spotify Connect after boot without an SSH login.
+- [x] Soloist appears in Spotify Connect and plays after boot without an SSH login.
+- [x] Music playback works as expected with the current configuration (owner confirmation, 7 December 2026).
 - [ ] Spotify plays through the DAC with the original user's account; track switching and seeking work.
-- [ ] Kodi HDMI audio and Spotify DAC playback operate independently.
-- [ ] Soloist logs are available through the user journal.
+- [x] Kodi HDMI audio and Spotify DAC playback operate simultaneously and independently.
 - [ ] Reboot with no connected TV and later HDMI input selection behave correctly.
 
-## 11. Maintenance and future installer work
+## 10. Maintenance and future installer work
 
 The current manual installation does not yet include a tested updater. Soloist binaries have a documented 90-day lifetime; check the current official documentation and download a replacement before expiry. The recorded build date was 4 December 2026 (90 days later is 4 March 2027). Do not assume the download URL is a fixed release. An updater should validate the downloaded binary, avoid replacing a working binary on a failed download, preserve state and keep a rollback copy.
 
@@ -429,7 +424,6 @@ For future automation:
 | `config/systemd/kodi.service` | `/etc/systemd/system/kodi.service` |
 | `config/systemd/soloist.service` | `~/.config/systemd/user/soloist.service` |
 | `config/wireplumber/51-disable-hdmi.conf` | `/etc/wireplumber/wireplumber.conf.d/51-disable-hdmi.conf` |
-| `config/journald/10-persistent.conf` | `/etc/systemd/journald.conf.d/10-persistent.conf` |
 | `config/boot/config.txt.fragment` | Merge selected lines into `/boot/firmware/config.txt` |
 | `config/storage/fstab.example` | Merge one verified entry into `/etc/fstab` |
 | `.gitignore.pi-media.example` | Optional patterns to merge into the repository's existing `.gitignore` |

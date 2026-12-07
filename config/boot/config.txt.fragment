@@ -5,6 +5,7 @@ dtparam=audio=off
 # Add this overlay under the existing [all] section for IQaudIO DAC Plus.
 dtoverlay=iqaudio-dacplus,unmute_amp
 
-# Optional legacy CEC setting from the original OSMC installation.
-# Effect on current KMS setup not yet verified; uncomment only for testing.
-# hdmi_ignore_cec_init=1
+# Add under the existing [all] section to suppress boot-time CEC wake.
+# Owner confirmed this fixes TV wake on the reference Pi 4 with full KMS
+# on 7 December 2026. Legacy option; verify on other boards/firmware.
+hdmi_ignore_cec_init=1
