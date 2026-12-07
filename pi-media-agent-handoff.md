@@ -8,7 +8,7 @@
 - Intended documentation baseline branch: `setup`.
 - Owner wants to continue discussions and make source changes in VS Code with an agent that can access the local Git checkout.
 - First record and review the complete manual setup, with standalone systemd/configuration files. Then develop a single entry-point, idempotent Bash installer for a fresh Raspberry Pi OS Lite 64-bit system. Avoid premature abstraction or large frameworks (no Ansible or Docker for the media stack).
-- The previous conversation produced `pi-media-setup.zip` and `SETUP.md` plus config files. The archive was provided to the owner to commit manually; the assistant did not create or push the branch. Whether the owner has committed it is unknown. Inspect Git state rather than assume the files/branch exist remotely.
+- The previous conversation produced `pi-media-setup.zip` and `SETUP.md` plus config files. The owner committed the verified baseline on local branch `setup` as `e44dc4d` (`feat: Record verified media setup and CEC boot fix`). The checkout was clean when subsequent repository cleanup began. Remote publication has not been verified.
 - Keep `setup` as the manual reference baseline; preferably develop automation on a separate branch after review. Do not overwrite or discard unrelated changes, publish secrets, or push without the owner's approval.
 - Work incrementally: discuss design, supply commands for the owner to run over SSH, obtain real results, then incorporate verified changes into source. The owner prefers practical English technical discussion, exact commands, and hardware-independent solutions. Do not claim real hardware tests from static checks.
 
@@ -58,11 +58,11 @@ No desktop environment, PulseAudio compatibility layer, PipeWire ALSA replacemen
 
 ## 5. Existing setup baseline
 
-The generated archive contains the following files (verify against the actual checkout):
+The current repository baseline contains these setup/configuration files:
 
 ```text
 SETUP.md
-.gitignore.pi-media.example
+.gitignore
 config/
   systemd/kodi.service
   systemd/soloist.service
@@ -71,7 +71,7 @@ config/
   storage/fstab.example
 ```
 
-`SETUP.md` describes the full manual sequence, diagnostic commands and acceptance tests. It deliberately labels unverified changes. The previous command inventory contained 43 installation commands and 25 diagnostic commands, excluding GUI operations, retries and future automation. This is a manageable Bash project, but the important work is correctness, hardware discovery and safe re-runs.
+`SETUP.md` describes the manual sequence, diagnostic commands and acceptance tests. It distinguishes owner-confirmed hardware results from unverified changes. This is a manageable Bash project, but the important work is correctness, hardware discovery and safe re-runs.
 
 ### 5.1 OS and storage
 
@@ -85,7 +85,7 @@ Reference `/etc/fstab` entry (substitute the actual verified filesystem UUID; th
 UUID=YOUR_EXT4_UUID /media/zeus ext4 defaults,nofail 0 2
 ```
 
-Create the mount point, back up fstab, merge a single entry, run `sudo systemctl daemon-reload`, validate and mount; use `findmnt`/`lsblk` to verify. Never format existing storage. Mount persistence after a final reboot is an acceptance item. `nofail` permits boot without the disk; future write-dependent services must explicitly require the mount to prevent writing to the SD card's empty mount point.
+Create the mount point, back up fstab, merge a single entry, run `sudo systemctl daemon-reload`, validate and mount; use `findmnt`/`lsblk` to verify. Never format existing storage. The owner confirmed mount persistence in the final boot test. `nofail` permits boot without the disk; future write-dependent services must explicitly require the mount to prevent writing to the SD card's empty mount point.
 
 ### 5.2 Kodi
 
@@ -299,7 +299,7 @@ Design constraints:
 - Idempotency, backups and careful file merges; no duplicated fstab entries/overlays, no wholesale replacement of firmware or Kodi user settings.
 - Use target account's real home and UID; perform `systemctl --user` and PipeWire operations in the correct user context. Do not assume root's environment has the user's session bus.
 - Never format storage, recursively alter media permissions or delete existing credentials/cache unless explicitly requested.
-- No secrets in tracked files, Git history, command-line args or verbose logs. `.gitignore.pi-media.example` is an example, not active Git ignore until merged. Exclude state directories, raw logs, backups and local config. Keep per-machine choices local.
+- No secrets in tracked files, Git history, command-line args or verbose logs. Active `.gitignore` rules exclude credentials, application state, archives, logs and local artifact directories (`local/`, `diagnostics/`, `downloads/`, `backups/`). Keep credentials outside the checkout and per-machine choices local. Ignore rules are a safeguard, not a substitute for reviewing staged files.
 - Make fresh-install path and safe repair path distinct; dry-run must not mutate system. Validate syntax and use static checks where possible; actual Pi acceptance required.
 - Preserve scope: native media stack first. No additional application migration or general-purpose server automation in this repository yet.
 
@@ -307,7 +307,7 @@ Design constraints:
 
 | Priority | Task | Status |
 |---|---|---|
-| 1 | Review actual `setup` branch and current guide/configs | Archive generated; Git commit not confirmed |
+| 1 | Review actual `setup` branch and current guide/configs | Reviewed; verified baseline committed by owner as `e44dc4d`. Subsequent cleanup activates `.gitignore` and aligns documentation |
 | 2 | Verify Kodi forced ALSA backend, HDMI audio, subtitles and CEC remote | ALSA fix, HDMI audio, subtitles and CEC remote confirmed by owner on 7 December 2026 |
 | 3 | Verify silent reboot on TV and persistent storage mount | Final boot test, automatic mount, boot-wake fix and TV staying on after shutdown confirmed; retaining another TV input during reboot still pending |
 | 4 | Verify Soloist service cold start without SSH and retained key | Playback after boot without SSH confirmed |
@@ -331,7 +331,7 @@ Volume diagnostic direction: compare `wpctl get-volume @DEFAULT_AUDIO_SINK@` (or
 - [x] TV remains in standby during reboot with Kodi enabled.
 - [ ] Verify reboot/shutdown preserves another selected TV input.
 - [x] Pi shutdown (`sudo poweroff`) leaves the TV powered on (owner confirmation, 7 December 2026).
-- [ ] WirePlumber excludes only the HDMI devices intended for Kodi; selected DAC is available.
+- [x] WirePlumber excludes the reference Pi's HDMI devices; selected DAC is available (recorded verification).
 - [x] Soloist appears in Spotify Connect after boot without SSH and plays successfully.
 - [ ] Explicit track-switching, seeking and volume-control checks recorded.
 - [x] Music playback works as expected with the current configuration (owner confirmation, 7 December 2026).

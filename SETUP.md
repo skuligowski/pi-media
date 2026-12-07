@@ -17,7 +17,7 @@ This guide records the migration from OSMC to Raspberry Pi OS Lite 64-bit, using
 | Soloist | 2.0.0.5, build 1796407327 (20261204), linux/aarch64 observed |
 | Time zone | Europe/Warsaw on reference system |
 
-Recorded 6 December 2026. Package versions and Soloist download contents can change. Docker, Home Assistant, Gallery, Nginx, Samba and backup migration are outside this guide. The original OSMC SD card is retained as a rollback option. Do not copy its credentials into this repository.
+Initially recorded 6 December 2026; verification updated 7 December 2026. Package versions and Soloist download contents can change. Docker, Home Assistant, Gallery, Nginx, Samba and backup migration are outside this guide. The original OSMC SD card is retained as a rollback option. Do not copy its credentials into this repository.
 
 ### Verification status
 
@@ -396,7 +396,7 @@ Acceptance checklist (complete on real hardware):
 - [x] TV remains in standby during reboot with Kodi enabled.
 - [ ] Reboot preserves another selected TV input.
 - [x] Pi shutdown (`sudo poweroff`) leaves the TV powered on (owner confirmation, 7 December 2026).
-- [ ] PipeWire excludes HDMI and exposes the selected DAC.
+- [x] PipeWire excludes HDMI and exposes the selected DAC (recorded reference-machine verification).
 - [x] Soloist appears in Spotify Connect and plays after boot without an SSH login.
 - [x] Music playback works as expected with the current configuration (owner confirmation, 7 December 2026).
 - [ ] Spotify plays through the DAC with the original user's account; track switching and seeking work.
@@ -426,6 +426,6 @@ For future automation:
 | `config/wireplumber/51-disable-hdmi.conf` | `/etc/wireplumber/wireplumber.conf.d/51-disable-hdmi.conf` |
 | `config/boot/config.txt.fragment` | Merge selected lines into `/boot/firmware/config.txt` |
 | `config/storage/fstab.example` | Merge one verified entry into `/etc/fstab` |
-| `.gitignore.pi-media.example` | Optional patterns to merge into the repository's existing `.gitignore` |
+| `.gitignore` | Active exclusions for credentials, application state, local configuration, diagnostics, downloads and backups |
 
 The configuration files are intended for a fresh reference setup. On an existing installation, back up and compare any existing destination files before replacing them. Do not copy the full `~/.kodi`, `~/.local/share/soloist` or system backups into Git.

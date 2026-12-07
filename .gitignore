@@ -1,0 +1,29 @@
+# Credentials and private environment settings.
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+# Downloaded archives, backups and diagnostic output.
+*.tar.gz
+*.zip
+*.bak
+*.backup
+*.log
+/downloads/
+/backups/
+/diagnostics/
+
+# Machine-specific configuration and application state.
+/local/
+soloist-install/
+soloist-state/
+.local/
+.cache/
+.kodi/
+
+# Local editor and OS artifacts.
+.DS_Store
+*.swp
+*.swo
