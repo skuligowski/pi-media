@@ -223,7 +223,7 @@ The owner's 7 December 2026 diagnostic output establishes this reference mapping
 
 ALSA still showed both HDMI cards, while PipeWire exposed only the DAC. The Spotify stream was active on that sink. Sink volume remained `0.25`; the discovery script leaves it unchanged. These values describe one snapshot, not portable defaults.
 
-On 10 December 2026, the owner ran the earlier Bash discovery script on the Pi and confirmed `IQaudIODAC`, ALSA card `0`, PipeWire device `42`, and playback node `60` with the names above and no warnings. The Python replacement preserves that mapping and has passed offline fixture and command-line tests. It has not yet been run on the Pi; the earlier live result does not count as a live test of the replacement. USB/other-board hardware tests remain pending. The fixture retains only relevant audio properties, not the full diagnostic dump.
+On 10 December 2026, the owner ran the earlier Bash discovery script on the Pi and confirmed `IQaudIODAC`, ALSA card `0`, PipeWire device `42`, and playback node `60` with the names above and no warnings. The Python replacement preserves that mapping and has passed offline fixture and command-line tests. The owner subsequently confirmed the Python `discover`, `configure` and `check` workflow works on the reference Pi on 10 December 2026. USB/other-board hardware tests remain pending. The fixture retains only relevant audio properties, not the full diagnostic dump.
 
 To compare with the operating system's hardware view:
 
@@ -256,7 +256,7 @@ python3 scripts/audio.py configure --reconfigure
 
 Replacement requires confirmation too. Malformed saved configuration is rejected for inspection rather than overwritten. Exit codes: `0` for success or user cancellation, `1` for invalid input/configuration or discovery failure, and `2` for no usable outputs, an unavailable/changed selection, or invalid command-line usage. Ctrl+C returns `130`. Use `check` to verify a saved result.
 
-The selection command has passed offline tests but has not yet been run on the Pi. It does **not** apply the saved selection to Soloist or restart any service. Automated low-volume listening tests and service integration are future steps; use the manual audible test below when confirming unfamiliar hardware.
+The selection command has passed offline tests, and the owner confirmed the Python discovery/configuration/check workflow works on the reference Pi on 10 December 2026. It does **not** apply the saved selection to Soloist or restart any service. Automated low-volume listening tests and service integration are future steps; use the manual audible test below when confirming unfamiliar hardware.
 
 Lower the amplifier volume before playing the test. The next command uses the **reference** DAC node; replace it if necessary. Inspect the sink's numeric ID in `wpctl status -n` and use `wpctl set-volume ID 0.25` with that ID if it is not the default sink.
 
