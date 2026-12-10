@@ -1,0 +1,32 @@
+[
+  {
+    "id": 42,
+    "type": "PipeWire:Interface:Device",
+    "info": {
+      "props": {
+        "device.api": "alsa",
+        "device.name": "alsa_card.platform-soc_sound",
+        "device.description": "Built-in Audio",
+        "alsa.id": "IQaudIODAC",
+        "alsa.card_name": "IQaudIODAC",
+        "api.alsa.card": 0
+      }
+    }
+  },
+  {
+    "id": 60,
+    "type": "PipeWire:Interface:Node",
+    "info": {
+      "props": {
+        "media.class": "Audio/Sink",
+        "device.api": "alsa",
+        "device.id": 42,
+        "api.alsa.pcm.card": 0,
+        "alsa.id": "IQaudIO DAC HiFi pcm512x-hifi-0",
+        "alsa.name": "IQaudIO DAC HiFi pcm512x-hifi-0",
+        "node.description": "Built-in Audio Stereo",
+        "node.name": "alsa_output.platform-soc_sound.stereo-fallback"
+      }
+    }
+  }
+]

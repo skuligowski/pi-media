@@ -17,7 +17,7 @@ This guide records the migration from OSMC to Raspberry Pi OS Lite 64-bit, using
 | Soloist | 2.0.0.5, build 1796407327 (20261204), linux/aarch64 observed |
 | Time zone | Europe/Warsaw on reference system |
 
-Initially recorded 6 December 2026; verification updated 7 December 2026. Package versions and Soloist download contents can change. Docker, Home Assistant, Gallery, Nginx, Samba and backup migration are outside this guide. The original OSMC SD card is retained as a rollback option. Do not copy its credentials into this repository.
+Initially recorded 6 December 2026; verification updated 10 December 2026. Package versions and Soloist download contents can change. Docker, Home Assistant, Gallery, Nginx, Samba and backup migration are outside this guide. The original OSMC SD card is retained as a rollback option. Do not copy its credentials into this repository.
 
 ### Verification status
 
@@ -199,29 +199,64 @@ Only the DAC should remain in the reference machine's PipeWire Audio section. Th
 
 ### Identify the correct playback endpoint
 
-Do not assume the reference node name is meaningful or portable. Compare PipeWire sink properties with physical ALSA names. This is diagnostic only; automatic mapping has not been implemented or verified.
+Run discovery as the audio-service user, without sudo:
+
+```bash
+python3 scripts/audio.py discover
+# Machine-readable output:
+python3 scripts/audio.py discover --json
+```
+
+The tool requires Python 3.10+ (install `python3` if needed) and `pw-dump` from `pipewire-bin`. It uses only Python’s standard library; no pip dependencies or jq are required. It reads one PipeWire snapshot and joins each ALSA playback node to its device through `device.id`. Hardware names take precedence over generic descriptions such as “Built-in Audio”. It lists every exposed ALSA playback sink, including HDMI if present; it does not select an output, change volume, play audio, or save configuration. Missing or conflicting mapping properties produce warnings. Numeric IDs are diagnostic only and must not be persisted as device selections.
+
+Discovery exit codes: `0` means outputs were found (check any warnings), `1` means discovery failed, and `2` means no ALSA playback sinks were found or command-line usage was invalid (as reported on stderr). In JSON mode, no sinks produces `[]` plus a diagnostic on stderr and exit code `2`.
+
+The owner's 7 December 2026 diagnostic output establishes this reference mapping:
+
+| Layer | Observed value |
+| --- | --- |
+| Physical ALSA card | `IQaudIODAC`, card index `0` |
+| PCM endpoint | `IQaudIO DAC HiFi pcm512x-hifi-0`, device `0` |
+| PipeWire device | `alsa_card.platform-soc_sound`, object ID `42` |
+| PipeWire playback node | `alsa_output.platform-soc_sound.stereo-fallback`, object ID `60` |
+| Node-to-device link | Node's `device.id=42` matches the device object's ID |
+
+ALSA still showed both HDMI cards, while PipeWire exposed only the DAC. The Spotify stream was active on that sink. Sink volume remained `0.25`; the discovery script leaves it unchanged. These values describe one snapshot, not portable defaults.
+
+On 10 December 2026, the owner ran the earlier Bash discovery script on the Pi and confirmed `IQaudIODAC`, ALSA card `0`, PipeWire device `42`, and playback node `60` with the names above and no warnings. The Python replacement preserves that mapping and has passed offline fixture and command-line tests. It has not yet been run on the Pi; the earlier live result does not count as a live test of the replacement. USB/other-board hardware tests remain pending. The fixture retains only relevant audio properties, not the full diagnostic dump.
+
+To compare with the operating system's hardware view:
 
 ```bash
 aplay -l
 cat /proc/asound/cards
-pw-dump | jq '
-  . as $objects
-  | .[]
-  | select(.type == "PipeWire:Interface:Node")
-  | .info.props as $p
-  | select($p["media.class"] == "Audio/Sink")
-  | ($objects | map(select(.type == "PipeWire:Interface:Device" and
-      ((.id | tostring) == ($p["device.id"] | tostring))))
-      | first | .info.props // {}) as $d
-  | {id, node: $p["node.name"], description: $p["node.description"],
-     alsa_card: ($p["alsa.card"] // $d["api.alsa.card"]),
-     alsa_name: ($p["alsa.card_name"] // $d["api.alsa.card.name"]),
-     alsa_long_name: ($p["alsa.long_card_name"] // $d["api.alsa.card.longname"]),
-     device_name: $d["device.name"]}
-'
+wpctl status -n
 ```
 
-Properties can be absent, and a sound card can provide multiple sinks. Use the actual hardware name where available, and confirm the endpoint by listening. If several endpoints exist, select one explicitly instead of assuming the first or the current default is correct.
+A card can expose multiple sinks, and identical devices can share friendly names. Compare the node/device names as well as hardware names, then confirm the chosen endpoint by listening. Never choose the first output merely because it appears first.
+
+### Save a local audio selection
+
+Run as the audio-service user, without sudo:
+
+```bash
+python3 scripts/audio.py configure
+python3 scripts/audio.py check
+```
+
+The command lists outputs with complete mappings. If several are available, enter a number; there is no default selection. With one output it proposes that output. In either case, answer `y` to the final save prompt; blank input, EOF or any other answer cancels without writing. Outputs with discovery warnings cannot be selected. The command does not play audio or change volume.
+
+After confirmation it reads a fresh PipeWire snapshot, checks that the chosen node still uniquely identifies the same device/card, and atomically saves `local/audio.json` with owner-only permissions. The location is relative to the parent of the scripts directory, regardless of the working directory. For the temporary Pi test copy it is `~/pi-media-audio-test/local/audio.json`; in a repository checkout the `local/` directory is Git-ignored. The file contains a schema version, node/device names, ALSA card ID and descriptive labels. The schema is compatible with files created by the earlier Bash selection command. It contains no credentials or transient numeric object/card indexes. Treat it as JSON data, not a file to source in a shell.
+
+A normal rerun validates the existing selection without rewriting it. `check` performs only validation. If the stored output is absent, ambiguous, has mapping warnings or identifies changed hardware, the command fails and preserves the existing file; it never chooses another device automatically. To deliberately change the selection:
+
+```bash
+python3 scripts/audio.py configure --reconfigure
+```
+
+Replacement requires confirmation too. Malformed saved configuration is rejected for inspection rather than overwritten. Exit codes: `0` for success or user cancellation, `1` for invalid input/configuration or discovery failure, and `2` for no usable outputs, an unavailable/changed selection, or invalid command-line usage. Ctrl+C returns `130`. Use `check` to verify a saved result.
+
+The selection command has passed offline tests but has not yet been run on the Pi. It does **not** apply the saved selection to Soloist or restart any service. Automated low-volume listening tests and service integration are future steps; use the manual audible test below when confirming unfamiliar hardware.
 
 Lower the amplifier volume before playing the test. The next command uses the **reference** DAC node; replace it if necessary. Inspect the sink's numeric ID in `wpctl status -n` and use `wpctl set-volume ID 0.25` with that ID if it is not the default sink.
 

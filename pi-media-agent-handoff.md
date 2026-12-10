@@ -1,6 +1,6 @@
 # pi-media — development handoff for VS Code agent
 
-**Context through 7 December 2026.** This document transfers the relevant decisions, observed results and open tasks from the ChatGPT migration conversation. It is not a new installation procedure. Use the repository's `SETUP.md` and actual source files as the implementation baseline; inspect them before editing.
+**Context through 10 December 2026.** This document transfers the relevant decisions, observed results and open tasks from the ChatGPT migration conversation and subsequent development. It is not a new installation procedure. Use the repository's `SETUP.md` and actual source files as the implementation baseline; inspect them before editing.
 
 ## 1. Project and immediate objective
 
@@ -9,7 +9,7 @@
 - Owner wants to continue discussions and make source changes in VS Code with an agent that can access the local Git checkout.
 - First record and review the complete manual setup, with standalone systemd/configuration files. Then develop a single entry-point, idempotent Bash installer for a fresh Raspberry Pi OS Lite 64-bit system. Avoid premature abstraction or large frameworks (no Ansible or Docker for the media stack).
 - The previous conversation produced `pi-media-setup.zip` and `SETUP.md` plus config files. The owner committed the verified baseline on local branch `setup` as `e44dc4d` (`feat: Record verified media setup and CEC boot fix`). The checkout was clean when subsequent repository cleanup began. Remote publication has not been verified.
-- Keep `setup` as the manual reference baseline; preferably develop automation on a separate branch after review. Do not overwrite or discard unrelated changes, publish secrets, or push without the owner's approval.
+- Keep `setup` as the committed manual reference baseline. Subsequent cleanup and read-only audio discovery development are on local branch `audio-discovery`; no new commit or push has been made by the agent. Do not overwrite or discard unrelated changes, publish secrets, or push without the owner's approval.
 - Work incrementally: discuss design, supply commands for the owner to run over SSH, obtain real results, then incorporate verified changes into source. The owner prefers practical English technical discussion, exact commands, and hardware-independent solutions. Do not claim real hardware tests from static checks.
 
 ## 2. Why we migrated
@@ -71,7 +71,7 @@ config/
   storage/fstab.example
 ```
 
-`SETUP.md` describes the manual sequence, diagnostic commands and acceptance tests. It distinguishes owner-confirmed hardware results from unverified changes. This is a manageable Bash project, but the important work is correctness, hardware discovery and safe re-runs.
+`SETUP.md` describes the manual sequence, diagnostic commands and acceptance tests. It distinguishes owner-confirmed hardware results from unverified changes. Use Bash for future installation orchestration and Python 3 standard-library code for audio discovery/selection. The important work is correctness, readable implementation, hardware discovery and safe re-runs.
 
 ### 5.1 OS and storage
 
@@ -277,17 +277,13 @@ The owner explicitly challenged hardcoded `DAC_NODE`: a new user cannot know it 
 - Persist selected node name for Soloist rather than volatile numeric object ID; validate on re-runs and when hardware changes. Node names can change with hardware/profile changes, so provide reconfiguration (`./install.sh --configure-audio` proposed). Do not silently route music to a different device if the configured DAC is absent.
 - Prefer explicit `--audio-device` per application when several outputs exist. Relying on WirePlumber's default sink was discussed as a possible simplification for one sink only, but not tested and not preferred for the generic installer.
 - Discover which HDMI devices to reserve for Kodi. The supplied rule contains the exact reference board's names; do not assume these on other boards. The policy of excluding HDMI should be tied to the intended separate-output architecture, not imposed if user wants Spotify through HDMI.
-- `SETUP.md` already includes a proposed diagnostic join query. It was not run and its exact mapping is unverified. Next diagnostic commands to run on the Pi:
-
-```bash
-aplay -l
-cat /proc/asound/cards
-wpctl status -n
-pw-dump | jq '.[] | select(.type == "PipeWire:Interface:Node") | select(.info.props["media.class"] == "Audio/Sink") | {id, properties: .info.props}'
-pw-dump | jq '.[] | select(.type == "PipeWire:Interface:Device") | select(.info.props["device.api"] == "alsa") | {id, properties: .info.props}'
-```
-
-Use actual output to build and test discovery. Avoid publishing full diagnostic dumps if they contain private information.
+- Actual ALSA/PipeWire output was supplied on 7 December 2026. Node `60` links via `device.id=42` to device `42`; both identify ALSA card `0` as `IQaudIODAC`. Device `alsa.id` is the card identifier; the node's `alsa.id`/`alsa.name` identifies the PCM endpoint (`IQaudIO DAC HiFi pcm512x-hifi-0`). Do not confuse those two IDs. `device.description`/`node.description` misleadingly say Built-in Audio. Both HDMI cards remain in ALSA and are excluded from PipeWire. Spotify was active on the DAC, whose sink volume remained 25%; no volume change was made.
+- The owner rejected the embedded Bash/jq application logic as difficult to maintain and approved a standard-library Python replacement. `scripts/audio.py` is now the sole audio tool, with `discover [--json]`, `configure [--reconfigure]`, and `check` subcommands. It requires Python 3.10+ and `pw-dump`, without pip packages or jq. The old Bash commands and jq filter were removed. Keep future package/service installation orchestration in Bash.
+- `discover` maps one PipeWire snapshot using ordinary Python functions and `AudioOutput` records. It warns on incomplete/conflicting mappings, preserves multiple sinks and never selects a default. The reduced fixture retains only relevant audio properties from the supplied data.
+- On 10 December 2026 the owner successfully ran the previous Bash discovery script on the Pi: `IQaudIODAC`, ALSA card `0`, device `alsa_card.platform-soc_sound` (ID `42`), node `alsa_output.platform-soc_sound.stereo-fallback` (ID `60`), no warnings. That live test predates the Python refactor. The replacement and hardware variations still need live testing.
+- `configure` prompts for explicit selection/confirmation and atomically saves owner-only `local/audio.json` relative to the parent of the scripts directory. The schema remains compatible with the earlier Bash selection command: version 1, node/device names, ALSA card ID and descriptive labels, without numeric object IDs/card indexes or credentials. Plain `json.load` plus field-specific checks validate existing data. Multiple outputs require a number; even one requires confirmation. Mapping warnings, duplicate node names and hardware changes prevent saving. A second snapshot validates the hardware before writing; a concurrently changed saved selection is not overwritten.
+- Normal configure reruns validate an existing selection without rewriting it; `check` never prompts or writes. A missing or changed saved output fails without fallback. `configure --reconfigure` explicitly permits choosing again with confirmation. Cancellation preserves existing configuration. Malformed saved JSON requires inspection instead of being overwritten. The tool neither plays audio nor changes Soloist/routing/volume. Manual listening tests remain available for unfamiliar hardware; an automated audible test is future work.
+- Twenty-six offline tests pass using Python's standard-library unittest: direct mapping/configuration tests, external-command failure tests, and CLI integration with a simulated `pw-dump`. Coverage includes cancellation, unchanged reruns, changing transient IDs, missing/replaced devices, disappearance during confirmation, invalid saved files, owner-only permissions, failed atomic replacement and concurrent config changes. Next: copy `scripts/audio.py` to the Pi, run `discover`, then `configure` and `check`, and inspect the saved JSON before service integration. Do not copy raw diagnostic dumps or local selections into Git.
 
 ## 7. Proposed installer structure (not implemented)
 
@@ -311,7 +307,7 @@ Design constraints:
 | 2 | Verify Kodi forced ALSA backend, HDMI audio, subtitles and CEC remote | ALSA fix, HDMI audio, subtitles and CEC remote confirmed by owner on 7 December 2026 |
 | 3 | Verify silent reboot on TV and persistent storage mount | Final boot test, automatic mount, boot-wake fix and TV staying on after shutdown confirmed; retaining another TV input during reboot still pending |
 | 4 | Verify Soloist service cold start without SSH and retained key | Playback after boot without SSH confirmed |
-| 5 | Capture real ALSA/PipeWire properties and implement meaningful hardware selection | Design agreed; code untested |
+| 5 | Capture real ALSA/PipeWire properties and implement meaningful hardware selection | Earlier Bash discovery passed live Pi test. Python replacement with selection/persistence passes offline tests; live Pi validation, service integration and hardware variations pending |
 | 6 | Diagnose earlier low Spotify volume if still needed | Deferred; current music reported working as expected, no specific volume diagnosis recorded |
 | 7 | Implement/test Soloist updater | Not implemented |
 | 8 | Implement safe installer and verification scripts | Not implemented |
