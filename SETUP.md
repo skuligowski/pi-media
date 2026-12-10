@@ -256,7 +256,7 @@ python3 scripts/audio.py configure --reconfigure
 
 Replacement requires confirmation too. Malformed saved configuration is rejected for inspection rather than overwritten. Exit codes: `0` for success or user cancellation, `1` for invalid input/configuration or discovery failure, and `2` for no usable outputs, an unavailable/changed selection, or invalid command-line usage. Ctrl+C returns `130`. Use `check` to verify a saved result.
 
-The selection command has passed offline tests, and the owner confirmed the Python discovery/configuration/check workflow works on the reference Pi on 10 December 2026. It does **not** apply the saved selection to Soloist or restart any service. Automated low-volume listening tests and service integration are future steps; use the manual audible test below when confirming unfamiliar hardware.
+The selection command has passed offline tests, and the owner confirmed the Python discovery/configuration/check workflow works on the reference Pi on 10 December 2026. `configure` only saves the selection; the separate `apply` command is described in section 7. Automated low-volume listening tests remain a future step; use the manual audible test below when confirming unfamiliar hardware.
 
 Lower the amplifier volume before playing the test. The next command uses the **reference** DAC node; replace it if necessary. Inspect the sink's numeric ID in `wpctl status -n` and use `wpctl set-volume ID 0.25` with that ID if it is not the default sink.
 
@@ -340,18 +340,79 @@ Stop the foreground Soloist with Ctrl+C before starting the systemd service. Nev
 
 ## 7. Configure Soloist user service
 
-Install the [Soloist user service](config/systemd/soloist.service). It uses the same private state and cache directories as the manual test. Edit the service's device name and node if your confirmed choices differ. The reference node is deliberately included to record the working hardware configuration; it is not a requirement for other installations.
+The [Soloist service template](config/systemd/soloist.service.in) defines the whole unit. Python substitutes four placeholders using the selected node from `local/audio.json` and three settings from `local/soloist.json`. It does not parse or merge an existing service. State and cache paths remain in the template and match the earlier manual test.
+
+Create the local settings once, keeping any existing file:
 
 ```bash
-install -D -m 0644 config/systemd/soloist.service \
-  ~/.config/systemd/user/soloist.service
-nano ~/.config/systemd/user/soloist.service
+mkdir -p local
+test -e local/soloist.json || cp config/soloist.json.example local/soloist.json
+nano local/soloist.json
+```
+
+The example contains:
+
+```json
+{
+  "device_name": "New PI",
+  "initial_volume": 20,
+  "cache_size": 512
+}
+```
+
+Use your intended device name, startup volume (0–100) and cache size in MB. These are service settings, not credentials. The file must contain these three fields only. Other service choices belong in the template. Keep credentials and Soloist state outside the checkout.
+
+For a **first installation**, after saving the audio selection in section 5, render and inspect the service:
+
+```bash
+python3 scripts/audio.py render
+```
+
+Then render to a local file, verify it, and install only if both preceding steps succeed:
+
+```bash
+python3 scripts/audio.py render > local/soloist.service && \
+  systemd-analyze --user verify local/soloist.service && \
+  install -D -m 0644 local/soloist.service \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/soloist.service"
+```
+
+After a successful installation:
+
+```bash
 systemctl --user daemon-reload
 systemctl --user enable --now soloist.service
 systemctl --user status soloist.service --no-pager
 ```
 
-The owner confirmed Soloist appears and plays after boot without an SSH login on 7 December 2026. Lingering is enabled. `After=` orders service startup but does not guarantee that an audio sink is already available; validate cold-boot playback on other hardware too.
+The owner confirmed the previous manually written service starts and plays after boot without an SSH login on 7 December 2026. Lingering is enabled. The template retains those service options, but the new rendering/application workflow has **only been tested offline**. `After=` orders service startup but does not guarantee that an audio sink is already available; validate cold-boot playback on other hardware too.
+
+### Apply the saved audio selection
+
+For an **existing installation**, use the update command. Copy both files in `scripts/` and the `config/` directory when testing a copy on the Pi, preserving their relative paths. Keep your existing `local/audio.json` and `local/soloist.json`. Run as the audio-service user, without sudo:
+
+```bash
+python3 scripts/audio.py check
+python3 scripts/audio.py apply --dry-run
+python3 scripts/audio.py apply
+```
+
+`--dry-run` prints the complete generated service without writing or reloading. Review it before applying: **the template and local settings replace the entire installed unit**, including any manually changed options or comments. Transfer custom choices into these source files first. The tool does not read settings back out of the installed service.
+
+Both apply modes validate the saved node against current PipeWire hardware and expect an installed unit at `~/.config/systemd/user/soloist.service` (or under an absolute `$XDG_CONFIG_HOME`). Service drop-ins, symlinked unit files and pending systemd reloads require review before applying. String values are quoted for systemd; unknown template placeholders and invalid settings fail before writing.
+
+`apply` compares the complete rendered contents with the installed file. An exact match does nothing. Otherwise it validates a private candidate with [`systemd-analyze --user verify`](https://www.freedesktop.org/software/systemd/man/257/systemd-analyze.html), saves an owner-only `soloist.service.backup-*` beside the installed unit, replaces the unit atomically with its original permissions, and runs `systemctl --user daemon-reload`. It does not access credentials/state/cache, play sound, change the active volume, or restart Soloist. Configured startup volume takes effect when Soloist next starts.
+
+Restart when a playback interruption is acceptable:
+
+```bash
+systemctl --user restart soloist.service
+systemctl --user is-active soloist.service
+```
+
+Play a track from Spotify and confirm it reaches the selected speakers. The running process continues using its previous command until restarted. Hardware validation occurs when the tool runs, not continuously or automatically at boot.
+
+If systemd reload fails after writing, the tool reports that the service file was updated and gives the backup path. Resolve the reload error before restarting. To undo a change, copy the exact printed backup over the printed service path, then run `systemctl --user daemon-reload` and restart when ready. Backups remain beside the installed unit for manual recovery; keep them outside Git. `apply` does not install or enable a missing service; use the first-install procedure above.
 
 The project uses the existing system journal policy and does not configure persistent logging. For troubleshooting Soloist during the current boot, run as the target user:
 
@@ -457,7 +518,7 @@ For future automation:
 | File | Destination / usage |
 | --- | --- |
 | `config/systemd/kodi.service` | `/etc/systemd/system/kodi.service` |
-| `config/systemd/soloist.service` | `~/.config/systemd/user/soloist.service` |
+| `config/systemd/soloist.service.in` → rendered `local/soloist.service` | `~/.config/systemd/user/soloist.service` |
 | `config/wireplumber/51-disable-hdmi.conf` | `/etc/wireplumber/wireplumber.conf.d/51-disable-hdmi.conf` |
 | `config/boot/config.txt.fragment` | Merge selected lines into `/boot/firmware/config.txt` |
 | `config/storage/fstab.example` | Merge one verified entry into `/etc/fstab` |

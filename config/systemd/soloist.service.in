@@ -5,14 +5,14 @@ After=pipewire.service wireplumber.service
 
 [Service]
 Type=simple
-# Replace the audio node with the one confirmed on your system.
+# Generated from soloist.service.in; edit the template or local/soloist.json.
 ExecStart=/usr/local/bin/soloist \
-    --device-name "New PI" \
-    --audio-device alsa_output.platform-soc_sound.stereo-fallback \
+    --device-name ${device_name} \
+    --audio-device ${audio_device} \
     --data-dir %h/.local/share/soloist \
     --cache-dir %h/.cache/soloist \
-    --initial-volume 20 \
-    --cache-size 512
+    --initial-volume ${initial_volume} \
+    --cache-size ${cache_size}
 Restart=on-failure
 RestartSec=10
 UMask=0077

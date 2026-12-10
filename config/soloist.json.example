@@ -1,0 +1,5 @@
+{
+  "device_name": "New PI",
+  "initial_volume": 20,
+  "cache_size": 512
+}

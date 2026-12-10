@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Discover audio outputs and save a confirmed local selection. Python 3.10+."""
+"""Discover, select and report an audio output. Python 3.10+."""
 
 import argparse
 from dataclasses import asdict, dataclass
@@ -299,13 +299,13 @@ def configure_audio(path: Path, reconfigure: bool = False) -> None:
         raise AudioError("Saved configuration changed during confirmation; nothing written.")
     save_selection(path, selection_for(confirmed))
     print(f"Saved selection to {path}")
-    print("Soloist is unchanged; applying this selection is a separate step.")
+    print("Soloist is unchanged. Preview installation with './install.sh --dry-run'.")
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Discover and select ALSA outputs as the audio-service user, without sudo.",
-        epilog="No playback, volume, routing or service changes. Python 3.10+ and pw-dump required.",
+        epilog="No service, playback or volume changes. Python 3.10+ and pw-dump required.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     discover = commands.add_parser("discover", help="List PipeWire ALSA playback outputs")
@@ -313,17 +313,21 @@ def main(argv: list[str] | None = None) -> int:
     configure = commands.add_parser("configure", help="Confirm and save local/audio.json")
     configure.add_argument("--reconfigure", action="store_true", help="Explicitly choose again")
     commands.add_parser("check", help="Validate the saved output without prompting or writing")
+    commands.add_parser("selected-node", help="Print only the validated saved node name for scripts")
     args = parser.parse_args(argv)
 
     try:
         if args.command == "configure":
             configure_audio(CONFIG_PATH, reconfigure=args.reconfigure)
-        elif args.command == "check":
+        elif args.command in ("check", "selected-node"):
             saved = load_selection(CONFIG_PATH)
             if saved is None:
                 raise AudioError("No saved selection. Run 'audio.py configure' first.")
             validate_selection(saved, discover_outputs(read_pipewire_snapshot()))
-            print(f"Saved output is available: {saved.node_name}")
+            if args.command == "selected-node":
+                print(saved.node_name)
+            else:
+                print(f"Saved output is available: {saved.node_name}")
         else:
             outputs = discover_outputs(read_pipewire_snapshot())
             if args.json:

@@ -286,6 +286,19 @@ class ConfigurationTests(unittest.TestCase):
 
 
 class CommandLineTests(unittest.TestCase):
+    def test_selected_node_prints_only_validated_data(self):
+        selected = audio.selection_for(audio.discover_outputs(REFERENCE)[0])
+        cases = [(None, REFERENCE, 1), (selected, [], 2),
+                 (selected, alternative_snapshot(), 2), (selected, REFERENCE, 0)]
+        for saved, snapshot, expected in cases:
+            with self.subTest(saved=saved, snapshot=snapshot):
+                stdout = io.StringIO()
+                with patch.object(audio, "load_selection", return_value=saved), \
+                     patch.object(audio, "read_pipewire_snapshot", return_value=snapshot), \
+                     redirect_stdout(stdout), redirect_stderr(io.StringIO()):
+                    self.assertEqual(audio.main(["selected-node"]), expected)
+                self.assertEqual(stdout.getvalue(), selected.node_name + "\n" if expected == 0 else "")
+
     def test_discover_json_and_empty_result_exit_status(self):
         for snapshot, expected_status in [(REFERENCE, 0), ([], 2)]:
             stdout, stderr = io.StringIO(), io.StringIO()
@@ -336,6 +349,8 @@ class CommandLineTests(unittest.TestCase):
             self.assertEqual(config.stat().st_mtime_ns, timestamp)
             self.assertIn("IQaudIODAC — IQaudIO DAC HiFi", run("discover").stdout)
             self.assertEqual(len(json.loads(run("discover", "--json").stdout)), 1)
+            self.assertEqual(run("selected-node").stdout,
+                             "alsa_output.platform-soc_sound.stereo-fallback\n")
             self.assertEqual(run("configure", "--unknown").returncode, 2)
             config.write_text("broken")
             self.assertEqual(run("check").returncode, 1)

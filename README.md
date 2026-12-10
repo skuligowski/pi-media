@@ -26,7 +26,28 @@ python3 scripts/audio.py check
 `configure` asks before saving to Git-ignored `local/audio.json`, even for one
 output. Reruns validate the saved selection; `configure --reconfigure` explicitly
 chooses again. A missing saved output never triggers automatic fallback.
-The tool does not change Soloist, volume or routing, or play sound.
+
+Soloist's service is generated from [a template](config/systemd/soloist.service.in).
+Create Git-ignored `local/soloist.json` from [the example](config/soloist.json.example)
+and set your device name, initial volume and cache size. The audio node comes from
+`local/audio.json`. Then:
+
+```bash
+python3 scripts/audio.py render
+python3 scripts/audio.py apply --dry-run
+python3 scripts/audio.py apply
+```
+
+`render` prints the complete unit. `apply` backs up and replaces the installed
+unit with the rendered template, then reloads systemd. It does not merge manual
+unit edits: put those choices in the template or local settings first.
+An identical rendered unit is a no-op; restart Soloist separately when ready.
+See [the apply procedure](SETUP.md#apply-the-saved-audio-selection) for installation,
+testing and recovery. No command plays sound or adjusts the active volume.
+
+Copy both Python scripts and `config/` when transferring the tool to a Pi,
+preserving their directory layout. Discovery/configuration/check are verified on
+the reference Pi; template rendering/application have only been tested offline.
 
 Run offline audio tests with `python3 -B -m unittest discover -s tests -v`
 (requires only Python 3.10+; no running PipeWire instance is needed).
