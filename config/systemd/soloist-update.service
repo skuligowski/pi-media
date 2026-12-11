@@ -1,0 +1,9 @@
+[Unit]
+Description=Check for a newer Spotify Soloist build
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/update-soloist.sh
+TimeoutStartSec=5min

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Spotify Soloist daily at 04:00
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

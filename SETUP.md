@@ -324,6 +324,18 @@ The project uses the existing system journal policy and does not configure persi
 sudo journalctl -b _SYSTEMD_USER_UNIT=soloist.service _UID="$(id -u)" -n 50 --no-pager
 ```
 
+### Install the Soloist updater
+
+After confirming Soloist is running, install the updater from the repository root on the Pi. This step assumes the reference `pi` user and the ARM64 executable at `/usr/local/bin/soloist`. If you adapted either of those earlier, review the values in [the updater script](update-soloist.sh) before installing.
+
+```bash
+sudo bash ./soloist-update-install.sh
+systemctl is-enabled soloist-update.timer
+systemctl list-timers soloist-update.timer
+```
+
+Confirm the timer is enabled and its next check is scheduled for 04:00 Pi local time. It catches up after boot if the Pi missed a scheduled check. The updater attempts a download once the installed build is at least 75 days old.
+
 ## 8. Configure HDMI-CEC for silent startup
 
 The reference Pi rebooted and caused the TV to switch to its HDMI input. The desired behaviour is that a reboot does not wake the TV, switch its input or turn it off, while the TV remote still controls Kodi when its input is manually selected.
@@ -369,6 +381,8 @@ systemctl is-enabled kodi
 systemctl is-active kodi
 systemctl --user is-enabled soloist
 systemctl --user is-active pipewire wireplumber soloist
+systemctl is-enabled soloist-update.timer
+systemctl list-timers soloist-update.timer
 loginctl show-user pi -p Linger
 findmnt /media/zeus
 aplay -l
@@ -398,6 +412,7 @@ Acceptance checklist (complete on real hardware):
 - [x] Pi shutdown (`sudo poweroff`) leaves the TV powered on (owner confirmation, 7 December 2026).
 - [x] PipeWire excludes HDMI and exposes the selected DAC (recorded reference-machine verification).
 - [x] Soloist appears in Spotify Connect and plays after boot without an SSH login.
+- [ ] Soloist update timer is enabled and schedules the next daily check at 04:00 local time.
 - [x] Music playback works as expected with the current configuration (owner confirmation, 7 December 2026).
 - [ ] Spotify plays through the DAC with the original user's account; track switching and seeking work.
 - [x] Kodi HDMI audio and Spotify DAC playback operate simultaneously and independently.
@@ -405,7 +420,13 @@ Acceptance checklist (complete on real hardware):
 
 ## 10. Maintenance and future installer work
 
-The current manual installation does not yet include a tested updater. Soloist binaries have a documented 90-day lifetime; check the current official documentation and download a replacement before expiry. The recorded build date was 4 December 2026 (90 days later is 4 March 2027). Do not assume the download URL is a fixed release. An updater should validate the downloaded binary, avoid replacing a working binary on a failed download, preserve state and keep a rollback copy.
+The [Soloist updater](#install-the-soloist-updater) checks daily for builds that are at least 75 days old. Soloist builds expire 90 days after their build date. The recorded build date was 4 December 2026, so that build expires on 4 March 2027. The updater keeps a backup at `/usr/local/bin/soloist.previous` after replacement. The replacement and rollback paths have been tested with simulated commands. A live update on the Pi is still pending.
+
+To see updater activity or errors:
+
+```bash
+sudo journalctl -u soloist-update.service -n 30 --no-pager
+```
 
 For future automation:
 
@@ -423,6 +444,9 @@ For future automation:
 | --- | --- |
 | `config/systemd/kodi.service` | `/etc/systemd/system/kodi.service` |
 | `config/systemd/soloist.service` | `~/.config/systemd/user/soloist.service` |
+| `soloist-update-install.sh` | Installs the updater and enables its system timer |
+| `update-soloist.sh` | `/usr/local/sbin/update-soloist.sh` |
+| `config/systemd/soloist-update.service`, `config/systemd/soloist-update.timer` | `/etc/systemd/system/` |
 | `config/wireplumber/51-disable-hdmi.conf` | `/etc/wireplumber/wireplumber.conf.d/51-disable-hdmi.conf` |
 | `config/boot/config.txt.fragment` | Merge selected lines into `/boot/firmware/config.txt` |
 | `config/storage/fstab.example` | Merge one verified entry into `/etc/fstab` |
