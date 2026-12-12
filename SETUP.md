@@ -1,6 +1,6 @@
-# Raspberry Pi media server — manual setup
+# Raspberry Pi media server — manual setup and test notes
 
-This guide records the migration from OSMC to Raspberry Pi OS Lite 64-bit, using native Kodi for HDMI video/audio and Spotify Soloist for music through an IQaudIO DAC Plus. It is the baseline for a future installer, not an unattended installation script.
+For a fresh installation, follow [INSTALL.md](INSTALL.md). This notebook records the migration from OSMC to Raspberry Pi OS Lite 64-bit, including the commands used and results observed with Kodi over HDMI and Spotify Soloist through the IQaudIO DAC Plus.
 
 ## Reference system and scope
 
@@ -25,8 +25,9 @@ Initially recorded 6 December 2026; verification updated 7 December 2026. Packag
 - **CEC boot-wake fix confirmed (7 December 2026):** the TV woke on Pi reboot even with Kodi disabled and saved `wake_devices=231` (None). The owner confirmed that adding `hdmi_ignore_cec_init=1` fixed the unwanted wake on the reference Pi 4 with full KMS. CEC/remote control and the final boot test with Kodi enabled subsequently passed.
 - **Final boot and playback confirmed (7 December 2026):** Kodi starts automatically, Soloist appears and plays without an SSH login, ZEUS mounts automatically, and the TV stays in standby during boot. The owner also confirmed independent simultaneous HDMI/DAC playback and subtitles.
 - **Shutdown confirmed (7 December 2026):** the owner ran `sudo poweroff` and the TV stayed on, as intended.
-- **Remaining checks:** retaining another TV input during reboot and booting with the TV disconnected. An end-to-end fresh-install test also remains pending.
-- **Pending:** lossless/sample-rate optimization, automatic Soloist binary updates, automatic hardware selection and a clean SD-card installation test. The earlier low-volume report has no recorded diagnosis; current music playback is reported to work as expected.
+- **TV input check confirmed (12 December 2026):** rebooting the Pi preserved the TV's other selected input. The remote still controlled Kodi after switching back.
+- **Remaining checks:** booting with the TV disconnected and an end-to-end fresh-install test.
+- **Pending:** lossless/sample-rate optimization, a live Soloist binary update, automatic hardware selection and a clean SD-card installation test. The earlier low-volume report has no recorded diagnosis; current music playback is reported to work as expected.
 
 ## 1. Prepare Raspberry Pi OS
 
@@ -326,10 +327,10 @@ sudo journalctl -b _SYSTEMD_USER_UNIT=soloist.service _UID="$(id -u)" -n 50 --no
 
 ### Install the Soloist updater
 
-After confirming Soloist is running, install the updater from the repository root on the Pi. This step assumes the reference `pi` user and the ARM64 executable at `/usr/local/bin/soloist`. If you adapted either of those earlier, review the values in [the updater script](update-soloist.sh) before installing.
+After confirming Soloist is running, install the updater from the repository root on the Pi. This step assumes the reference `pi` user and the ARM64 executable at `/usr/local/bin/soloist`. If you adapted either of those earlier, review the values in [the updater script](scripts/update-soloist.sh) before installing.
 
 ```bash
-sudo bash ./soloist-update-install.sh
+sudo bash scripts/soloist-update-install.sh
 systemctl is-enabled soloist-update.timer
 systemctl list-timers soloist-update.timer
 ```
@@ -366,7 +367,7 @@ This setting is now active in the repository's boot fragment. The observed worki
 
 The owner also confirmed on 7 December 2026 that `sudo poweroff` leaves the TV powered on, as intended. This confirms the shutdown power-state check; it does not establish whether the TV input remains unchanged.
 
-Restore normal Kodi startup after isolation testing with `sudo systemctl enable --now kodi.service`. The owner subsequently confirmed CEC/remote control and the final TV-standby boot test with Kodi enabled work as expected. Retaining another TV input during reboot remains a separate check.
+Restore normal Kodi startup after isolation testing with `sudo systemctl enable --now kodi.service`. The owner confirmed CEC remote control and the TV-standby boot test with Kodi enabled, and later confirmed that rebooting preserved another selected TV input.
 
 ## 9. Final reboot and acceptance tests
 
@@ -408,11 +409,11 @@ Acceptance checklist (complete on real hardware):
 - [x] Kodi starts automatically and plays local video, HDMI audio and subtitles.
 - [x] TV remote controls Kodi via CEC (owner confirmation, 7 December 2026).
 - [x] TV remains in standby during reboot with Kodi enabled.
-- [ ] Reboot preserves another selected TV input.
+- [x] Reboot preserves another selected TV input (owner confirmation, 12 December 2026).
 - [x] Pi shutdown (`sudo poweroff`) leaves the TV powered on (owner confirmation, 7 December 2026).
 - [x] PipeWire excludes HDMI and exposes the selected DAC (recorded reference-machine verification).
 - [x] Soloist appears in Spotify Connect and plays after boot without an SSH login.
-- [ ] Soloist update timer is enabled and schedules the next daily check at 04:00 local time.
+- [x] Soloist update timer schedules the next daily check at 04:00 local time (observed on the reference Pi, 12 December 2026).
 - [x] Music playback works as expected with the current configuration (owner confirmation, 7 December 2026).
 - [ ] Spotify plays through the DAC with the original user's account; track switching and seeking work.
 - [x] Kodi HDMI audio and Spotify DAC playback operate simultaneously and independently.
@@ -420,7 +421,7 @@ Acceptance checklist (complete on real hardware):
 
 ## 10. Maintenance and future installer work
 
-The [Soloist updater](#install-the-soloist-updater) checks daily for builds that are at least 75 days old. Soloist builds expire 90 days after their build date. The recorded build date was 4 December 2026, so that build expires on 4 March 2027. The updater keeps a backup at `/usr/local/bin/soloist.previous` after replacement. The replacement and rollback paths have been tested with simulated commands. A live update on the Pi is still pending.
+The [Soloist updater](#install-the-soloist-updater) checks daily for builds that are at least 75 days old. Soloist builds expire 90 days after their build date. The recorded build date was 4 December 2026, so that build expires on 4 March 2027. The updater keeps a backup at `/usr/local/bin/soloist.previous` after replacement. On 12 December 2026, the reference Pi completed a manual check and showed the next timer run at 04:00 CET. Binary replacement and rollback have been tested with simulated commands. A live update on the Pi is still pending.
 
 To see updater activity or errors:
 
@@ -444,8 +445,10 @@ For future automation:
 | --- | --- |
 | `config/systemd/kodi.service` | `/etc/systemd/system/kodi.service` |
 | `config/systemd/soloist.service` | `~/.config/systemd/user/soloist.service` |
-| `soloist-update-install.sh` | Installs the updater and enables its system timer |
-| `update-soloist.sh` | `/usr/local/sbin/update-soloist.sh` |
+| `scripts/soloist-update-install.sh` | Installs the updater and enables its system timer |
+| `scripts/update-soloist.sh` | `/usr/local/sbin/update-soloist.sh` |
+| `scripts/list-hdmi-devices.sh` | Prints PipeWire HDMI device names |
+| `scripts/read-sink.sh` | Prints playback sink names for an ALSA card number |
 | `config/systemd/soloist-update.service`, `config/systemd/soloist-update.timer` | `/etc/systemd/system/` |
 | `config/wireplumber/51-disable-hdmi.conf` | `/etc/wireplumber/wireplumber.conf.d/51-disable-hdmi.conf` |
 | `config/boot/config.txt.fragment` | Merge selected lines into `/boot/firmware/config.txt` |
