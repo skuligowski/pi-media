@@ -7,7 +7,7 @@ After=pipewire.service wireplumber.service
 Type=simple
 # Replace the audio node with the one confirmed on your system.
 ExecStart=/usr/local/bin/soloist \
-    --device-name "New PI" \
+    --device-name "PI Speaker" \
     --audio-device alsa_output.platform-soc_sound.stereo-fallback \
     --data-dir %h/.local/share/soloist \
     --cache-dir %h/.cache/soloist \

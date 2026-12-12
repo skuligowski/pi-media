@@ -24,32 +24,7 @@ git clone --branch setup https://github.com/skuligowski/pi-media.git ~/pi-media
 cd ~/pi-media
 ```
 
-## 2. Mount an existing media disk (optional)
-
-Connect the disk and identify the existing ext4 partition and its UUID. Leave the filesystem and file ownership intact.
-
-```bash
-lsblk -o NAME,SIZE,FSTYPE,LABEL,UUID,MOUNTPOINTS
-sudo mkdir -p /media/zeus
-sudo cp -n /etc/fstab /etc/fstab.before-pi-media
-sudo nano /etc/fstab
-```
-
-Add the following entry once, replacing `YOUR_EXT4_UUID` with the UUID from `lsblk`.
-
-```fstab
-UUID=YOUR_EXT4_UUID /media/zeus ext4 defaults,nofail 0 2
-```
-
-Save the file, verify it, and mount the disk.
-
-```bash
-sudo systemctl daemon-reload
-sudo findmnt --verify --verbose && sudo mount /media/zeus
-findmnt /media/zeus
-```
-
-## 3. Configure the DAC and HDMI boot behavior
+### Configure the DAC and HDMI boot behavior
 
 ```bash
 sudo cp -n /boot/firmware/config.txt /boot/firmware/config.txt.before-pi-media
@@ -64,27 +39,17 @@ sudo nano /boot/firmware/config.txt
    hdmi_ignore_cec_init=1
    ```
 
-3. Save, run `sudo reboot`, then reconnect over SSH.
+3. Save, run `sudo reboot`, and reconnect over SSH.
+
+## 2. Set up PipeWire for music through the DAC
+
+Start PipeWire and list the HDMI device names.
 
 ```bash
 cd ~/pi-media
-aplay -l
-```
-
-Confirm that the IQaudIO DAC and HDMI audio devices are listed before continuing.
-
-## 4. Set up PipeWire for music through the DAC
-
-```bash
 sudo loginctl enable-linger pi
-systemctl --user enable --now pipewire.socket pipewire.service wireplumber.service
-wpctl status -n
-```
-
-List the HDMI device names as `pi` before applying the rule.
-
-```bash
-bash scripts/list-hdmi-devices.sh
+systemctl --user enable --now pipewire.socket pipewire.service wireplumber.service &&
+  bash scripts/list-hdmi-devices.sh
 ```
 
 Open [51-disable-hdmi.conf](config/wireplumber/51-disable-hdmi.conf). Make one `device.name` match entry for each printed HDMI name and remove any example entries that do not match your Pi. If the list is empty because HDMI is already excluded and the DAC is visible, skip this step.
@@ -102,17 +67,9 @@ sudo install -D -b -m 0644 config/wireplumber/51-disable-hdmi.conf \
 wpctl status -n
 ```
 
-### Find the DAC's PipeWire sink name
+Confirm PipeWire lists the DAC and no HDMI sinks.
 
-Run `aplay -l` and find the card number beside `IQaudIODAC`. If it says `card 0:`, run:
-
-```bash
-./scripts/read-sink.sh 0
-```
-
-Use the card number shown on your Pi. The script prints the playback sink names that belong to that card. Copy the name into the Soloist service in step 6. If the script prints more than one name, choose the one for the playback profile you intend to use.
-
-## 5. Install Kodi and configure the TV
+## 3. Install Kodi and configure the TV
 
 ```bash
 sudo install -D -m 0644 config/systemd/kodi.service /etc/systemd/system/kodi.service
@@ -121,10 +78,10 @@ sudo systemctl enable --now kodi.service
 ```
 
 1. In Kodi, open **Settings → System → Audio → Audio output device** and select the HDMI ALSA output connected to your TV.
-2. If you mounted a disk, open **Videos → Files → Add videos** and add your media folders under `/media/zeus`.
-3. Open **Settings → System → Input → Peripherals → CEC Adapter**. Enable the adapter, turn off startup source switching and the inactive-source command on shutdown, and set devices to power on at startup and power off at shutdown to **None**.
+2. Open **Settings → System → Input → Peripherals → CEC Adapter**. Enable the adapter, turn off startup source switching and the inactive-source command on shutdown, and set devices to power on at startup and power off at shutdown to **None**.
+3. If you have an existing media disk, follow [Mount an existing media disk](#mount-an-existing-media-disk-optional).
 
-## 6. Install and configure Soloist
+## 4. Install and configure Soloist
 
 Download and install the Linux ARM64 executable from [Spotify's downloads page](https://developer.spotify.com/personal/documentation/soloist/reference/downloads-and-updates).
 
@@ -141,30 +98,38 @@ Download and install the Linux ARM64 executable from [Spotify's downloads page](
   ./soloist --version
   sudo install -m 0755 soloist /usr/local/bin/soloist
 )
-/usr/local/bin/soloist --help
 ```
 
-Generate a key in the [Spotify Soloist API Key dashboard](https://developer.spotify.com/dashboard/soloist). Keep it outside the repository. Create the private data and cache directories, then install the user unit.
+Generate a key in the [Spotify Soloist API Key dashboard](https://developer.spotify.com/dashboard/soloist) and store it as `pi`.
 
 ```bash
 mkdir -p ~/.local/share/soloist ~/.cache/soloist
 chmod 700 ~/.local/share/soloist ~/.cache/soloist
-install -D -m 0644 config/systemd/soloist.service ~/.config/systemd/user/soloist.service
-```
-
-Store the key as `pi`:
-
-```bash
 read -rsp 'Spotify Soloist API key: ' soloist_key
 printf '\n'
 printf '%s\n' "$soloist_key" | /usr/local/bin/soloist setup-api-key
 unset soloist_key
 ```
 
-Edit the installed unit. Set the device name you want in Spotify and replace the audio node with the one from step 4. Use `--pipewire-device` in place of `--audio-device` if that is the option shown by your build's help.
+Run `aplay -l` and find the card number beside `IQaudIODAC`. If it says `card 0:`, read the sink name with:
 
 ```bash
+./scripts/read-sink.sh 0
+```
+
+Use the card number on your Pi. If the script prints more than one name, choose the sink for your playback profile.
+
+Copy and edit the unit. Set the device name you want in Spotify and paste the sink name from the previous command. Keep `--audio-device` if your build lists it in `--help`. Otherwise, use `--pipewire-device` if listed.
+
+```bash
+/usr/local/bin/soloist --help
+install -D -m 0644 config/systemd/soloist.service ~/.config/systemd/user/soloist.service
 nano ~/.config/systemd/user/soloist.service
+```
+
+Save the unit and start Soloist.
+
+```bash
 systemctl --user daemon-reload
 systemctl --user enable --now soloist.service
 systemctl --user is-active soloist.service
@@ -172,16 +137,13 @@ systemctl --user is-active soloist.service
 
 Open Spotify on the same network, select your device in Spotify Connect, and start a track through the DAC.
 
-## 7. Install the Soloist updater and reboot
+## 5. Install the updater and verify after reboot
 
 ```bash
-cd ~/pi-media
-sudo bash scripts/soloist-update-install.sh
-systemctl is-enabled soloist-update.timer
-systemctl list-timers soloist-update.timer
+sudo bash scripts/soloist-update-install.sh && sudo reboot
 ```
 
-Confirm that the timer is enabled and scheduled for 04:00 local time. Reboot with `sudo reboot`, then reconnect over SSH.
+Reconnect over SSH and check the services and timer.
 
 ```bash
 systemctl is-active kodi
@@ -189,4 +151,33 @@ systemctl --user is-active pipewire wireplumber soloist
 systemctl list-timers soloist-update.timer
 ```
 
-If you mounted a media disk, run `findmnt /media/zeus`. Play a video in Kodi and a track in Spotify to confirm that Kodi uses the TV and Spotify uses the DAC.
+- The timer should show its next run at 04:00 Pi local time.
+- Play a video in Kodi through HDMI and a track in Spotify through the DAC.
+- If you configured the disk, run `findmnt /media/zeus` to confirm it mounted.
+
+## Mount an existing media disk (optional)
+
+Connect the disk, identify its ext4 partition and UUID, and leave the filesystem and file ownership intact.
+
+```bash
+lsblk -o NAME,SIZE,FSTYPE,LABEL,UUID,MOUNTPOINTS
+sudo mkdir -p /media/zeus
+sudo cp -n /etc/fstab /etc/fstab.before-pi-media
+sudo nano /etc/fstab
+```
+
+Add this entry once. Replace `YOUR_EXT4_UUID` with the UUID from `lsblk`.
+
+```fstab
+UUID=YOUR_EXT4_UUID /media/zeus ext4 defaults,nofail 0 2
+```
+
+Save the file and mount the disk.
+
+```bash
+sudo systemctl daemon-reload
+sudo findmnt --verify --verbose && sudo mount /media/zeus
+findmnt /media/zeus
+```
+
+In Kodi, open **Videos → Files → Add videos** and add your media folders under `/media/zeus`.
