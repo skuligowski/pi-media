@@ -1,0 +1,31 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - '8080:80'
+      - '443:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  gallery:
+    image: skuligowski/image-gallery:2.0.0_rc1
+    platform: linux/arm64
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: /home/pi/gallery_db
+        target: /app/resources/db
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /media/zeus/photos
+        target: /app/resources/library
+        bind:
+          create_host_path: false
+
+volumes:
+  caddy_data:
+  caddy_config:

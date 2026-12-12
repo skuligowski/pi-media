@@ -331,7 +331,7 @@ df -hT "$XDG_RUNTIME_DIR/soloist-cache"
 stat -c '%a %U %n' "$XDG_RUNTIME_DIR/soloist-cache"
 ```
 
-Confirm the cache is on `tmpfs`, mode `700`, and owned by `pi`. Play a Spotify track through the DAC. The runtime-cache change still needs a live Pi check. Any previous cache at `~/.cache/soloist` remains on disk for review.
+Confirm the cache is on `tmpfs`, mode `700`, and owned by `pi`. Play a Spotify track through the DAC. The owner applied the runtime-cache change on the reference Pi and reported that it worked as expected. Any previous cache at `~/.cache/soloist` remains on disk for review.
 
 The project uses the existing system journal policy and does not configure persistent logging. For troubleshooting Soloist during the current boot, run as the target user:
 

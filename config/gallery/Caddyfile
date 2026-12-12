@@ -1,0 +1,7 @@
+{
+    acme_ca https://acme-v02.api.letsencrypt.org/directory
+}
+
+zdjecia.kuligowski.pl {
+    reverse_proxy gallery:3000
+}
