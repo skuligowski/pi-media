@@ -103,8 +103,8 @@ Download and install the Linux ARM64 executable from [Spotify's downloads page](
 Generate a key in the [Spotify Soloist API Key dashboard](https://developer.spotify.com/dashboard/soloist) and store it as `pi`.
 
 ```bash
-mkdir -p ~/.local/share/soloist ~/.cache/soloist
-chmod 700 ~/.local/share/soloist ~/.cache/soloist
+mkdir -p ~/.local/share/soloist
+chmod 700 ~/.local/share/soloist
 read -rsp 'Spotify Soloist API key: ' soloist_key
 printf '\n'
 printf '%s\n' "$soloist_key" | /usr/local/bin/soloist setup-api-key
@@ -127,15 +127,24 @@ install -D -m 0644 config/systemd/soloist.service ~/.config/systemd/user/soloist
 nano ~/.config/systemd/user/soloist.service
 ```
 
-Save the unit and start Soloist.
+Before starting Soloist, check the runtime filesystem as `pi`.
+
+```bash
+df -hT "$XDG_RUNTIME_DIR"
+```
+
+Confirm the filesystem is `tmpfs` and has at least 128 MiB available for the 100 MB playback cache and some headroom. Resolve any shortage before continuing.
+
+Save the unit and start Soloist. Systemd creates the cache directory when Soloist starts and removes it when Soloist stops.
 
 ```bash
 systemctl --user daemon-reload
 systemctl --user enable --now soloist.service
 systemctl --user is-active soloist.service
+stat -c '%a %U %n' "$XDG_RUNTIME_DIR/soloist-cache"
 ```
 
-Open Spotify on the same network, select your device in Spotify Connect, and start a track through the DAC.
+Confirm the directory mode is `700` and the owner is `pi`. Open Spotify on the same network, select your device in Spotify Connect, and start a track through the DAC.
 
 ## 5. Install the updater and verify after reboot
 

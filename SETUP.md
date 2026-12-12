@@ -306,7 +306,7 @@ Stop the foreground Soloist with Ctrl+C before starting the systemd service. Nev
 
 ## 7. Configure Soloist user service
 
-Install the [Soloist user service](config/systemd/soloist.service). It uses the same private state and cache directories as the manual test. Edit the service's device name and node if your confirmed choices differ. The reference node is deliberately included to record the working hardware configuration; it is not a requirement for other installations.
+Install the [Soloist user service](config/systemd/soloist.service). It uses the same persistent state directory as the manual test. The earlier test used an SD-card cache. The current unit uses a 100 MB playback cache under `$XDG_RUNTIME_DIR/soloist-cache`. Systemd creates it with mode `0700` and removes it when Soloist stops. Edit the device name and node to match your Pi.
 
 ```bash
 install -D -m 0644 config/systemd/soloist.service \
@@ -318,6 +318,20 @@ systemctl --user status soloist.service --no-pager
 ```
 
 The owner confirmed Soloist appears and plays after boot without an SSH login on 7 December 2026. Lingering is enabled. `After=` orders service startup but does not guarantee that an audio sink is already available; validate cold-boot playback on other hardware too.
+
+### Verify the runtime cache
+
+On an existing Pi, copy only the two runtime directory settings and the two cache arguments from the repository unit into the installed unit. Keep your existing device name, audio node, and data directory. Before starting or restarting Soloist, use `df -hT "$XDG_RUNTIME_DIR"` to confirm `tmpfs` and at least 128 MiB available. Then run these commands as `pi`:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user restart soloist.service
+systemctl --user is-active soloist.service
+df -hT "$XDG_RUNTIME_DIR/soloist-cache"
+stat -c '%a %U %n' "$XDG_RUNTIME_DIR/soloist-cache"
+```
+
+Confirm the cache is on `tmpfs`, mode `700`, and owned by `pi`. Play a Spotify track through the DAC. The runtime-cache change still needs a live Pi check. Any previous cache at `~/.cache/soloist` remains on disk for review.
 
 The project uses the existing system journal policy and does not configure persistent logging. For troubleshooting Soloist during the current boot, run as the target user:
 

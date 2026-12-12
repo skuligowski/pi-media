@@ -5,14 +5,16 @@ After=pipewire.service wireplumber.service
 
 [Service]
 Type=simple
+RuntimeDirectory=soloist-cache
+RuntimeDirectoryMode=0700
 # Replace the audio node with the one confirmed on your system.
 ExecStart=/usr/local/bin/soloist \
     --device-name "PI Speaker" \
     --audio-device alsa_output.platform-soc_sound.stereo-fallback \
     --data-dir %h/.local/share/soloist \
-    --cache-dir %h/.cache/soloist \
+    --cache-dir %t/soloist-cache \
     --initial-volume 20 \
-    --cache-size 512
+    --cache-size 100
 Restart=on-failure
 RestartSec=10
 UMask=0077
