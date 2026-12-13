@@ -329,3 +329,69 @@ df -h /
 Confirm ZEUS mounted before Docker, both containers are running with `unless-stopped`, and the Gallery responds over HTTPS at your hostname. The mount may be absent from the critical chain if it completed before another dependency. If the mount failed, restore it before running `sudo systemctl start docker.service`.
 
 Keep the Gallery database and Caddy volumes in separate backups. Avoid `sudo docker compose down -v` during routine maintenance because it deletes the project's named volumes.
+
+## Install Samba (optional)
+
+Use Samba to access the Pi home directory, the photo library, and ZEUS from the local network. Complete [Mount an existing media disk](#mount-an-existing-media-disk-optional) first. Use the existing `pi` account and keep the current filesystem permissions and ownership.
+
+### 1. Install and configure Samba
+
+```bash
+cd ~/pi-media
+mountpoint /media/zeus
+sudo apt update
+sudo apt install -y samba
+smbd --version
+sudo systemctl stop smbd.service
+sudo systemctl disable --now nmbd.service
+sudo cp -n /etc/samba/smb.conf /etc/samba/smb.conf.original
+sudo install -m 0644 config/samba/smb.conf /etc/samba/smb.conf
+```
+
+The [Samba configuration](config/samba/smb.conf) allows loopback and the `192.168.0.0/24` LAN through `eth0`. If your interface or subnet differs, edit `interfaces` and `hosts allow` with `sudo nano /etc/samba/smb.conf` before starting Samba. The three shares are browsable and writable by `pi`, subject to filesystem permissions. Samba logs to `/var/log/samba/log.%m` with a rotation threshold of 1000 KB per log file.
+
+The `pi` share includes the home directory's private files. Use a strong Samba password and keep SMB ports off the internet. Validate the configuration, then set the password interactively:
+
+```bash
+sudo testparm -s && sudo smbpasswd -a pi
+sudo pdbedit -L
+```
+
+The Samba password is separate from the Linux login password. Keep credentials, the Samba password database, and private user files outside the repository.
+
+### 2. Start Samba after ZEUS mounts
+
+Install the [systemd drop-in](config/systemd/smbd.service.d/override.conf). If an override already contains other settings, merge the `RequiresMountsFor=/media/zeus` line into its `[Unit]` section using `sudo systemctl edit smbd.service` instead.
+
+```bash
+sudo install -D -m 0644 config/systemd/smbd.service.d/override.conf \
+  /etc/systemd/system/smbd.service.d/override.conf
+sudo systemctl daemon-reload
+sudo systemctl enable --now smbd.service
+systemctl is-active smbd.service
+systemctl show smbd.service -p RequiresMountsFor -p Requires -p After
+sudo ss -ltnp '( sport = :445 or sport = :139 )'
+```
+
+Confirm `media-zeus.mount` appears in both `Requires` and `After`, and Samba is listening on the intended interfaces. If ZEUS cannot mount, none of the shares will be available, including `pi`. With NetBIOS discovery disabled, connect directly using an SMB address.
+
+### 3. Check access and startup
+
+In macOS Finder, press **Command+K** and connect as the registered user `pi`. Use your Pi's LAN address if it differs.
+
+| Share | Address |
+| --- | --- |
+| Home directory | `smb://192.168.0.30/pi` |
+| Photos | `smb://192.168.0.30/photos` |
+| Entire ZEUS disk | `smb://192.168.0.30/hdd` |
+
+Open each share and check write access by creating, renaming, and deleting a temporary file. Leave existing photos untouched. Run `sudo reboot`, reconnect over SSH, and check the mount and service:
+
+```bash
+findmnt /media/zeus
+systemctl is-active smbd.service kodi.service
+systemctl is-enabled smbd.service
+systemctl show smbd.service -p RequiresMountsFor -p Requires -p After
+```
+
+If you installed Docker, also run `systemctl is-active docker.service`. Reconnect to the shares from Finder. If ZEUS failed to mount, restore the mount before running `sudo systemctl start smbd.service`.
